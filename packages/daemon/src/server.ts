@@ -1,7 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { estimateTokens, shouldIgnorePath } from '@zerogravity/shared';
 import type { ProviderRouteConfig, TokenBudgetConfig } from '@zerogravity/shared';
 import {
@@ -462,7 +462,11 @@ export class ZerogravityDaemonServer {
 }
 
 // Allow launching daemon directly from CLI: `node packages/daemon/dist/server.js [port]`
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// realpath: installs symlink this entrypoint, but import.meta.url is already resolved.
+if (
+  process.argv[1] &&
+  fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])
+) {
   const port = Number.parseInt(process.argv[2] ?? '47821', 10);
   const workspaceRoot = process.argv[3] ?? process.cwd();
   const uiDir = process.argv[4] ?? path.resolve(workspaceRoot, 'packages', 'workbench-ui');

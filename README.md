@@ -100,6 +100,9 @@ npm run benchmark
 
 # 4. Package & install standalone Zerogravity.exe from VSCodium (Windows)
 .\vscodium\scripts\package-zerogravity.ps1
+
+# 5. Install into an existing VSCodium / VS Code build (Linux)
+./vscodium/scripts/install-linux.sh
 ```
 
 ---
