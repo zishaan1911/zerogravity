@@ -5,41 +5,51 @@ import { ZerogravityStatusBar } from './statusBar';
 import { ZerogravityChatViewProvider } from './chatView';
 import { ZerogravityCodeLensProvider } from './codelens';
 import { ZerogravityDiagnosticFixProvider } from './codeActions';
+import { buildDaemonConfig, readChatDefaults } from './settings';
+import { ZerogravitySettingsPanel } from './settingsPanel';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const workspaceRoot =
     vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
 
-  const daemon = new DaemonBridge(47821);
+  const outputChannel = vscode.window.createOutputChannel('Zerogravity');
+  const daemon = new DaemonBridge((line) => outputChannel.appendLine(line));
   await daemon.ensureStarted(context.extensionPath, workspaceRoot);
 
   const statusBar = new ZerogravityStatusBar();
-  const chatProvider = new ZerogravityChatViewProvider(daemon, statusBar, workspaceRoot);
-  const outputChannel = vscode.window.createOutputChannel('Zerogravity');
+  const chatProvider = new ZerogravityChatViewProvider(daemon, statusBar, workspaceRoot, context.extensionUri);
 
-  // Sync VS Code settings -> Daemon route config on startup
+  // Settings (user + workspace) are the source of truth; push them to the daemon
+  // at startup and whenever they change, and keep the chat's defaults in step.
   const syncSettingsToDaemon = async () => {
-    const cfg = vscode.workspace.getConfiguration('zerogravity');
     try {
-      await daemon.postJson('/api/config', {
-        routeConfig: {
-          tier1: {
-            provider: cfg.get('tier1Provider', 'agy-cli'),
-            model: cfg.get('tier1Model', 'hydrogen'),
-            effort: 'low',
-          },
-          tier2: {
-            provider: cfg.get('tier2Provider', 'claude-cli'),
-            model: cfg.get('tier2Model', 'sonnet'),
-            effort: 'medium',
-          },
-        },
-      });
-    } catch {
-      // ignore if daemon not ready
+      await daemon.postJson('/api/config', buildDaemonConfig());
+    } catch (err) {
+      outputChannel.appendLine(`[settings] Could not sync settings to daemon: ${err instanceof Error ? err.message : String(err)}`);
+      vscode.window.showWarningMessage(
+        `Zerogravity: a setting was rejected by the daemon (${err instanceof Error ? err.message : String(err)}). See the Zerogravity output channel.`
+      );
     }
   };
   await syncSettingsToDaemon();
+  const applyStatusBarSetting = () => statusBar.setVisible(vscode.workspace.getConfiguration('zerogravity').get('statusBar.enabled', true));
+  applyStatusBarSetting();
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (!e.affectsConfiguration('zerogravity')) return;
+      void syncSettingsToDaemon();
+      applyStatusBarSetting();
+      chatProvider.pushDefaults(readChatDefaults());
+    })
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('zerogravity.openSettings', (section?: string) =>
+      ZerogravitySettingsPanel.show(context, daemon, workspaceRoot, typeof section === 'string' ? section : undefined)
+    ),
+    vscode.commands.registerCommand('zerogravity.refreshChat', () => chatProvider.refreshAll()),
+    vscode.commands.registerCommand('zerogravity.showLogs', () => outputChannel.show(true))
+  );
 
   context.subscriptions.push(
     daemon,

@@ -41,6 +41,11 @@ export class ZerogravityStatusBar {
     ].join('\n');
   }
 
+  setVisible(visible: boolean): void {
+    if (visible) this.item.show();
+    else this.item.hide();
+  }
+
   dispose(): void {
     this.item.dispose();
   }

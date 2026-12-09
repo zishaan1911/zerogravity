@@ -78,6 +78,11 @@
       {
         "command": "zerogravity.inspectCustomizations",
         "title": "Zerogravity: Inspect .agents/ Rules, Skills & Lazy MCPs"
+      },
+      {
+        "command": "zerogravity.openSettings",
+        "title": "Zerogravity: Open Settings",
+        "icon": "$(gear)"
       }
     ],
     "keybindings": [
@@ -88,41 +93,298 @@
         "when": "editorTextFocus"
       }
     ],
-    "configuration": {
-      "title": "Zerogravity",
-      "properties": {
-        "zerogravity.enableCodeLens": {
-          "type": "boolean",
-          "default": true,
-          "description": "Show Zerogravity inline CodeLenses above functions and classes."
-        },
-        "zerogravity.tier1Provider": {
-          "type": "string",
-          "enum": ["agy-cli", "claude-cli"],
-          "default": "agy-cli",
-          "description": "Tier-1 cheap/low-effort CLI provider."
-        },
-        "zerogravity.tier1Model": {
-          "type": "string",
-          "default": "hydrogen",
-          "description": "Tier-1 model name (e.g. hydrogen for agy, haiku for claude)."
-        },
-        "zerogravity.tier2Provider": {
-          "type": "string",
-          "enum": ["claude-cli", "agy-cli"],
-          "default": "claude-cli",
-          "description": "Tier-2 frontier CLI provider."
-        },
-        "zerogravity.tier2Model": {
-          "type": "string",
-          "default": "sonnet",
-          "description": "Tier-2 model name (e.g. sonnet/opus for claude, pro for agy)."
+    "configuration": [
+      {
+        "id": "general",
+        "title": "General",
+        "order": 1,
+        "properties": {
+          "zerogravity.chat.defaultMode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "accept-edits",
+              "plan"
+            ],
+            "default": "auto",
+            "order": 1,
+            "enumDescriptions": [
+              "Agents may edit files and run allowed commands without asking.",
+              "Agents may edit files; commands still follow the permission policy.",
+              "Read-only: agents plan and explain but change nothing."
+            ],
+            "description": "Execution mode new conversations start in."
+          },
+          "zerogravity.chat.sendShortcut": {
+            "type": "string",
+            "enum": [
+              "enter",
+              "ctrlEnter"
+            ],
+            "default": "enter",
+            "order": 2,
+            "enumDescriptions": [
+              "Enter sends, Shift+Enter adds a new line.",
+              "Ctrl/Cmd+Enter sends, Enter adds a new line."
+            ],
+            "description": "Keyboard shortcut that sends a message from the chat composer."
+          },
+          "zerogravity.chat.fontSize": {
+            "type": "number",
+            "default": 13.5,
+            "minimum": 11,
+            "maximum": 20,
+            "order": 3,
+            "description": "Font size (px) of the chat panel."
+          },
+          "zerogravity.enableCodeLens": {
+            "type": "boolean",
+            "default": true,
+            "order": 4,
+            "description": "Show Zerogravity actions above functions and classes."
+          },
+          "zerogravity.statusBar.enabled": {
+            "type": "boolean",
+            "default": true,
+            "order": 5,
+            "description": "Show the token usage ticker in the status bar."
+          }
+        }
+      },
+      {
+        "id": "models",
+        "title": "Models",
+        "order": 2,
+        "properties": {
+          "zerogravity.tier2Provider": {
+            "type": "string",
+            "enum": [
+              "claude-cli",
+              "agy-cli"
+            ],
+            "enumDescriptions": [
+              "Claude Code CLI (claude)",
+              "Antigravity CLI (agy)"
+            ],
+            "default": "claude-cli",
+            "order": 1,
+            "description": "Main agent provider: the default for new conversations."
+          },
+          "zerogravity.tier2Model": {
+            "type": "string",
+            "default": "sonnet",
+            "order": 2,
+            "description": "Main agent model (e.g. sonnet / opus for Claude, a Gemini model id for agy)."
+          },
+          "zerogravity.tier2Effort": {
+            "type": "string",
+            "enum": [
+              "medium",
+              "high"
+            ],
+            "default": "medium",
+            "order": 3,
+            "description": "Main agent reasoning effort."
+          },
+          "zerogravity.tier1Provider": {
+            "type": "string",
+            "enum": [
+              "agy-cli",
+              "claude-cli"
+            ],
+            "enumDescriptions": [
+              "Antigravity CLI (agy)",
+              "Claude Code CLI (claude)"
+            ],
+            "default": "agy-cli",
+            "order": 4,
+            "description": "Context AI provider: cheap, fast model for context gathering and subagents."
+          },
+          "zerogravity.tier1Model": {
+            "type": "string",
+            "default": "hydrogen",
+            "order": 5,
+            "description": "Context AI model (e.g. hydrogen for agy, haiku for Claude)."
+          },
+          "zerogravity.tier1Effort": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium"
+            ],
+            "default": "low",
+            "order": 6,
+            "description": "Context AI reasoning effort."
+          }
+        }
+      },
+      {
+        "id": "permissions",
+        "title": "Permissions",
+        "order": 3,
+        "properties": {
+          "zerogravity.toolExecutionPolicy": {
+            "type": "string",
+            "enum": [
+              "request-review",
+              "strict",
+              "always-proceed"
+            ],
+            "default": "request-review",
+            "order": 1,
+            "enumDescriptions": [
+              "Agents may only run allowlisted commands (agents run headless, so anything needing review is denied).",
+              "Same as request-review: allowlisted commands only.",
+              "Agents may run any command except denylisted ones, and agy's auto mode (which skips all permission checks) is allowed."
+            ],
+            "description": "What shell commands the agent CLIs may run."
+          },
+          "zerogravity.commandAllowlist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "order": 2,
+            "default": [
+              "npm test",
+              "npm run typecheck",
+              "git status",
+              "git diff"
+            ],
+            "description": "Commands agents may always run, with any arguments (Claude CLI). Characters ( ) \" % , are not allowed."
+          },
+          "zerogravity.commandDenylist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "order": 3,
+            "default": [
+              "rm -rf /",
+              "format ",
+              "del /s /q C:\\"
+            ],
+            "description": "Commands agents may never run, even under always-proceed. Matches the start of a command only, so treat it as a backstop, not a sandbox."
+          },
+          "zerogravity.internetAccess": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "allow",
+              "deny"
+            ],
+            "default": "ask",
+            "order": 4,
+            "enumDescriptions": [
+              "Only allowlisted domains (no one can answer prompts in headless runs).",
+              "Any site, plus web search.",
+              "Only allowlisted domains; web search blocked."
+            ],
+            "description": "Web access for the Claude CLI."
+          },
+          "zerogravity.browserDomainAllowlist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "localhost",
+              "127.0.0.1"
+            ],
+            "order": 5,
+            "description": "Host names agents may always fetch (subdomains included)."
+          },
+          "zerogravity.nonWorkspaceFileAccess": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "allow",
+              "deny"
+            ],
+            "default": "ask",
+            "order": 6,
+            "description": "Access to files outside the workspace. Agents are confined to the workspace regardless today; this is recorded for future enforcement."
+          }
+        }
+      },
+      {
+        "id": "context",
+        "title": "Context & Budgets",
+        "order": 4,
+        "properties": {
+          "zerogravity.context.includeRepoMap": {
+            "type": "boolean",
+            "default": true,
+            "order": 1,
+            "description": "Send a compact 0-token repo map with the first message of a conversation."
+          },
+          "zerogravity.context.repoMapMaxTokens": {
+            "type": "number",
+            "default": 800,
+            "minimum": 100,
+            "maximum": 20000,
+            "order": 2,
+            "description": "Maximum estimated tokens the repo map may use."
+          },
+          "zerogravity.context.leanTools": {
+            "type": "boolean",
+            "default": true,
+            "order": 3,
+            "description": "Give Claude Zerogravity's lean tools (outline-first reads, count-first search, fuzzy patch, condensed command output) through the bundled MCP server. Reads and patches stay inside the workspace unless Files Outside Workspace is set to allow."
+          },
+          "zerogravity.context.strictLeanTools": {
+            "type": "boolean",
+            "default": true,
+            "order": 4,
+            "description": "When Lean Tools is on, turn off Claude's built-in Read and Grep (and Bash when commands are set to always proceed) so the lean versions are used."
+          },
+          "zerogravity.budget.maxTokensPerTask": {
+            "type": "number",
+            "default": 50000,
+            "minimum": 1000,
+            "maximum": 10000000,
+            "order": 5,
+            "description": "Block a single request whose pre-flight prompt is estimated above this many tokens."
+          },
+          "zerogravity.budget.maxTokensPerSession": {
+            "type": "number",
+            "default": 200000,
+            "minimum": 1000,
+            "maximum": 100000000,
+            "order": 6,
+            "description": "Block new requests once a conversation has used this many tokens."
+          },
+          "zerogravity.budget.maxTokensPerDay": {
+            "type": "number",
+            "default": 1000000,
+            "minimum": 1000,
+            "maximum": 1000000000,
+            "order": 7,
+            "description": "Block new requests once this many tokens have been used today."
+          },
+          "zerogravity.budget.warnAtPercent": {
+            "type": "number",
+            "default": 80,
+            "minimum": 1,
+            "maximum": 100,
+            "order": 8,
+            "description": "Show a warning once usage reaches this percentage of a budget."
+          }
         }
       }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "zerogravity.openSettings",
+          "when": "view == zerogravity.chatView",
+          "group": "navigation"
+        }
+      ]
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json && node scripts/copy-vendor.mjs"
   },
   "dependencies": {
     "@zerogravity/daemon": "0.1.0",
@@ -130,6 +392,8 @@
     "@zerogravity/shared": "0.1.0"
   },
   "devDependencies": {
-    "@types/vscode": "^1.95.0"
+    "@highlightjs/cdn-assets": "^11.12.0",
+    "@types/vscode": "^1.95.0",
+    "markdown-it": "^14.3.3"
   }
 }

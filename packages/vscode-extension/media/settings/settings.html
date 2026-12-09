@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="{{csp}}" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Zerogravity Settings</title>
+<link rel="stylesheet" href="{{cssUri}}" />
+</head>
+<body>
+<div class="layout">
+  <nav class="sidebar" aria-label="Settings sections">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span>Zerogravity</span>
+    </div>
+    <div class="search">
+      <input id="search" type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off" />
+    </div>
+    <ul id="nav" class="nav" role="tablist"></ul>
+  </nav>
+
+  <main class="content" id="content" tabindex="-1">
+    <header class="page-head">
+      <div>
+        <h1 id="page-title">Settings</h1>
+        <p id="page-sub" class="muted"></p>
+      </div>
+      <div class="scope-tabs" id="scope-tabs" role="tablist" aria-label="Settings scope">
+        <button type="button" class="scope-tab active" data-scope="user" role="tab" aria-selected="true">User</button>
+        <button type="button" class="scope-tab" data-scope="workspace" role="tab" aria-selected="false">Workspace</button>
+      </div>
+    </header>
+    <div id="scope-note" class="scope-note"></div>
+    <section id="page" class="page" aria-live="polite"></section>
+  </main>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script nonce="{{nonce}}" src="{{jsUri}}"></script>
+</body>
+</html>
