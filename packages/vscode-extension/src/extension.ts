@@ -183,14 +183,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     })
   );
 
-  // 6. Probe agy usage -> Native Output Channel
+  // 6. Usage panel (agy account limits + token budgets) inside the chat view
   context.subscriptions.push(
-    vscode.commands.registerCommand('zerogravity.probeAgyQuota', async () => {
-      outputChannel.show(true);
-      outputChannel.appendLine(`[${new Date().toISOString()}] Running agy usage...`);
-      const res = await daemon.getJson<{ rawOutput: string }>('/api/quota/agy');
-      outputChannel.appendLine(res.rawOutput || '(no output)');
-    })
+    vscode.commands.registerCommand('zerogravity.probeAgyQuota', () => chatProvider.showUsage())
   );
 
   // 7. Native Git Checkpoints

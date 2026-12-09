@@ -112,6 +112,20 @@
         </div>
 
         <!-- + Attach File Menu -->
+        <div class="menu-panel usage-panel" id="menu-usage" role="dialog" aria-label="Usage">
+          <div class="usage-head">
+            <span class="usage-title">Usage</span>
+            <span class="usage-actions">
+              <button class="icon-btn small" id="usage-refresh" title="Check again" aria-label="Check usage again">
+                <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+              </button>
+              <button class="icon-btn small" id="usage-close" title="Close" aria-label="Close usage">
+                <svg viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+              </button>
+            </span>
+          </div>
+          <div id="usage-body" class="usage-body"></div>
+        </div>
         <div class="menu-panel" id="menu-attach">
           <div class="rail-header"><span>Attach File (Outline-First &gt;150L)</span></div>
           <div class="field">
@@ -191,7 +205,7 @@
       </div>
       <div style="display:flex;gap:6px;">
         <button class="save-btn" id="btn-save-ctx" style="flex:1;" title="Save these choices as your defaults">Save as default</button>
-        <button class="review-btn" id="btn-probe-agy">Quota</button>
+        <button class="review-btn" id="btn-probe-agy">Usage</button>
       </div>
       <button class="link-btn" id="btn-all-settings" type="button">All settings…</button>
 

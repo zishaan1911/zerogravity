@@ -103,8 +103,8 @@ export class ZerogravityChatViewProvider implements vscode.WebviewViewProvider {
           await this.pushFilesChanged();
         } else if (msg.type === 'reviewDiff') {
           await vscode.commands.executeCommand('workbench.view.scm');
-        } else if (msg.type === 'probeAgy') {
-          await vscode.commands.executeCommand('zerogravity.probeAgyQuota');
+        } else if (msg.type === 'probeAgy' || msg.type === 'checkUsage') {
+          await this.showUsage();
         } else if (msg.type === 'copyText') {
           await vscode.env.clipboard.writeText(String(msg.text ?? ''));
           vscode.window.setStatusBarMessage('Copied to clipboard', 1500);
@@ -133,6 +133,22 @@ export class ZerogravityChatViewProvider implements vscode.WebviewViewProvider {
   async openWithScopedPrompt(req: ScopedPromptRequest): Promise<void> {
     await vscode.commands.executeCommand('zerogravity.chatView.focus');
     this.post({ type: 'prefillScoped', req });
+  }
+
+  /** Opens the chat's Usage panel: Antigravity's account limits plus this workspace's token budgets. */
+  async showUsage(): Promise<void> {
+    if (!this.view) await vscode.commands.executeCommand('zerogravity.chatView.focus');
+    this.post({ type: 'usage', loading: true });
+    const [quota, ledger] = await Promise.allSettled([
+      this.daemon.getJson<{ ok: boolean; rawOutput: string; checkedAt: string; limits?: unknown[] }>('/api/quota/agy'),
+      this.daemon.getJson<LedgerResponse>(`/api/ledger/${encodeURIComponent(this.sessionId)}`),
+    ]);
+    this.post({
+      type: 'usage',
+      quota: quota.status === 'fulfilled' ? quota.value : { ok: false, rawOutput: String(quota.reason), limits: [] },
+      budget: ledger.status === 'fulfilled' ? ledger.value.budget : undefined,
+      checkedAt: new Date().toISOString(),
+    });
   }
 
   async refreshLedger(): Promise<void> {

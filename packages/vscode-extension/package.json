@@ -61,7 +61,7 @@
       },
       {
         "command": "zerogravity.probeAgyQuota",
-        "title": "Zerogravity: Probe agy Quota Usage"
+        "title": "Zerogravity: Show Usage"
       },
       {
         "command": "zerogravity.createCheckpoint",

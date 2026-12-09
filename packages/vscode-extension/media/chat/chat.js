@@ -68,7 +68,7 @@
   });
 
   function closeMenus() {
-    ['menu-slash', 'menu-model', 'menu-attach'].forEach((id) => $(id).classList.remove('open'));
+    ['menu-slash', 'menu-model', 'menu-attach', 'menu-usage'].forEach((id) => $(id).classList.remove('open'));
     $('mm-flyout').classList.remove('open');
   }
 
@@ -375,7 +375,6 @@
   $('hist-filter').oninput = (e) => renderSessions(e.target.value);
   $('btn-new').onclick = () => { closeMenus(); vscode.postMessage({ type: 'newSession' }); };
   $('btn-review').onclick = () => vscode.postMessage({ type: 'reviewDiff' });
-  $('btn-probe-agy').onclick = () => vscode.postMessage({ type: 'probeAgy' });
 
   $('btn-model-trigger').onclick = () => {
     const wasOpen = $('menu-model').classList.contains('open');
@@ -389,7 +388,6 @@
   };
   $('tab-agy').onclick = () => { browsingProvider = 'agy-cli'; expandedFamily = null; renderModelMenu(); };
   $('tab-claude').onclick = () => { browsingProvider = 'claude-cli'; expandedFamily = null; renderModelMenu(); };
-  $('mm-view-usage').onclick = () => { closeMenus(); vscode.postMessage({ type: 'probeAgy' }); };
   $('mm-open-ctx').onclick = () => {
     closeMenus();
     $('dock-right').classList.add('open');
@@ -475,6 +473,116 @@
     }
   });
 
+  // ---- Usage panel -----------------------------------------------------------
+  function mk(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+
+  function untilText(iso) {
+    const ms = Date.parse(iso) - Date.now();
+    if (!Number.isFinite(ms)) return '';
+    if (ms <= 0) return 'resets now';
+    const m = Math.round(ms / 60000);
+    const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+    return 'resets in ' + (d ? d + 'd ' + h + 'h' : h ? h + 'h ' + mm + 'm' : mm + 'm');
+  }
+
+  /** pct = how full the bar is; level picks the colour (fraction of the resource that's left). */
+  function usageRow(label, value, pct, leftFraction) {
+    const row = mk('div', 'usage-row');
+    const top = mk('div', 'usage-row-top');
+    top.append(mk('span', '', label), mk('span', 'v', value));
+    const bar = mk('div', 'usage-bar');
+    const fill = mk('span', leftFraction < 0.2 ? 'low' : leftFraction < 0.5 ? 'mid' : '');
+    fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    bar.append(fill);
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', label);
+    bar.setAttribute('aria-valuenow', String(Math.round(pct)));
+    row.append(top, bar);
+    return row;
+  }
+
+  function windowName(w) {
+    return w.replace(/\s*limit remaining\s*/i, '').replace(/^five hour$/i, '5-hour') || w;
+  }
+
+  function renderUsage(msg) {
+    const body = $('usage-body');
+    $('usage-refresh').classList.toggle('spinning', !!msg.loading);
+    if (msg.loading) {
+      if (!body.childNodes.length) body.append(mk('div', 'usage-note', 'Checking usage…'));
+      return;
+    }
+    body.textContent = '';
+
+    // Antigravity account limits
+    const agy = mk('div', 'usage-section');
+    agy.append(mk('div', 'usage-label', 'Antigravity limits'));
+    const q = msg.quota || {};
+    const limits = Array.isArray(q.limits) ? q.limits : [];
+    if (limits.length) {
+      const groups = new Map();
+      for (const l of limits) {
+        if (!groups.has(l.group)) groups.set(l.group, []);
+        groups.get(l.group).push(l);
+      }
+      for (const [group, rows] of groups) {
+        agy.append(mk('div', 'usage-group', group));
+        for (const l of rows) {
+          const value = l.remainingPercent + '% left' + (l.resetsAt ? ' · ' + untilText(l.resetsAt) : '');
+          agy.append(usageRow(windowName(l.window), value, l.remainingPercent, l.remainingPercent / 100));
+        }
+      }
+    } else if (q.ok && q.rawOutput) {
+      agy.append(mk('pre', 'usage-raw', q.rawOutput));
+    } else {
+      agy.append(mk('div', 'usage-note', q.rawOutput
+        ? String(q.rawOutput).slice(0, 600)
+        : 'Couldn’t read Antigravity usage. Is the agy CLI installed and signed in?'));
+    }
+    body.append(agy);
+
+    // Zerogravity token budgets
+    const b = msg.budget;
+    const budget = mk('div', 'usage-section');
+    budget.append(mk('div', 'usage-label', 'Your token budgets'));
+    if (b) {
+      const row = (label, used, limit) => {
+        const pct = limit > 0 ? (used / limit) * 100 : 0;
+        return usageRow(label, used.toLocaleString() + ' / ' + limit.toLocaleString(), pct, 1 - pct / 100);
+      };
+      budget.append(row('This conversation', b.sessionUsed, b.sessionLimit), row('Today', b.dayUsed, b.dayLimit));
+      if (b.state === 'blocked') budget.append(mk('div', 'usage-note', 'Limit reached: new requests are blocked. Raise it in Settings → Context & Budgets.'));
+      else if (b.state === 'warning') budget.append(mk('div', 'usage-note', 'Close to a limit.'));
+    } else {
+      budget.append(mk('div', 'usage-note', 'Not available until the daemon is running.'));
+    }
+    const link = mk('button', 'link-btn', 'Change limits…');
+    link.type = 'button';
+    link.onclick = () => vscode.postMessage({ type: 'openSettings', section: 'context' });
+    budget.append(link);
+    body.append(budget);
+
+    if (msg.checkedAt) {
+      body.append(mk('div', 'usage-note', 'Checked ' + new Date(msg.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
+    }
+  }
+
+  function openUsage() {
+    const wasOpen = $('menu-usage').classList.contains('open');
+    closeMenus();
+    $('menu-usage').classList.add('open');
+    if (!wasOpen) vscode.postMessage({ type: 'checkUsage' });
+  }
+  $('btn-probe-agy').onclick = openUsage;
+  $('mm-view-usage').onclick = openUsage;
+  $('usage-refresh').onclick = () => vscode.postMessage({ type: 'checkUsage' });
+  $('usage-close').onclick = () => $('menu-usage').classList.remove('open');
+
   // ---- Defaults from Settings ------------------------------------------------
   let sendShortcut = 'enter';
   let repoMapMaxTokens = 800;
@@ -518,6 +626,11 @@
 
   window.addEventListener('message', (event) => {
     const msg = event.data;
+    if (msg.type === 'usage') {
+      $('menu-usage').classList.add('open');
+      renderUsage(msg);
+      return;
+    }
     if (msg.type === 'applyDefaults') {
       applyDefaults(msg.defaults);
       return;
