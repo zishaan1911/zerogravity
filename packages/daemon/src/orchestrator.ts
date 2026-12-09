@@ -4,7 +4,12 @@ import type {
   ProviderRouteConfig,
   TokenBudgetConfig,
 } from '@zerogravity/shared';
-import { DEFAULT_BUDGET_CONFIG, DEFAULT_ROUTE_CONFIG } from '@zerogravity/shared';
+import {
+  DEFAULT_BUDGET_CONFIG,
+  DEFAULT_PERMISSION_POLICY,
+  DEFAULT_ROUTE_CONFIG,
+  type PermissionPolicyConfig,
+} from '@zerogravity/shared';
 import {
   invokeTieredCli,
   probeAgyUsage,
@@ -15,6 +20,8 @@ import {
 } from '@zerogravity/cli-adapters';
 import { DedupContextCache } from '@zerogravity/lean-mcp';
 import { TokenLedger, type BudgetStatus, type SessionSummary } from './ledger.js';
+import type { CustomizationsLoader } from './customizations.js';
+import type { McpRegistry, McpRunConfig } from './mcp-registry.js';
 import {
   buildPreFlightBrief,
   type AttachedFileSlice,
@@ -72,7 +79,11 @@ export class ZerogravityOrchestrator {
   private routeConfig: ProviderRouteConfig;
   private budgetConfig: TokenBudgetConfig;
   private readonly mcpConfigPath?: string;
-  private readonly strictLeanTools: boolean;
+  private strictLeanTools: boolean;
+  private leanTools = true;
+  private customizations?: CustomizationsLoader;
+  private mcpRegistry?: McpRegistry;
+  private permissionPolicyProvider: () => PermissionPolicyConfig = () => DEFAULT_PERMISSION_POLICY;
 
   constructor(config: OrchestratorConfig) {
     this.ledger = new TokenLedger(config.dbPath);
@@ -95,6 +106,52 @@ export class ZerogravityOrchestrator {
     this.budgetConfig = config;
   }
 
+  setStrictLeanTools(enabled: boolean): void {
+    this.strictLeanTools = enabled;
+  }
+
+  getStrictLeanTools(): boolean {
+    return this.strictLeanTools;
+  }
+
+  /** Whether runs get the bundled lean-tools MCP server. */
+  setLeanTools(enabled: boolean): void {
+    this.leanTools = enabled;
+  }
+
+  getLeanTools(): boolean {
+    return this.leanTools;
+  }
+
+  /** Per-run MCP config (lean tools + the user's active servers); undefined when there is none. */
+  private resolveMcpRun(policy: PermissionPolicyConfig): McpRunConfig | undefined {
+    if (!this.mcpRegistry) return undefined;
+    try {
+      return this.mcpRegistry.writeRunConfig({
+        includeLean: this.leanTools,
+        allowOutsideWorkspace: policy.nonWorkspaceFileAccess === 'allow',
+      });
+    } catch (err) {
+      console.error('[zerogravity-daemon] MCP config skipped:', err instanceof Error ? err.message : err);
+      return undefined;
+    }
+  }
+
+  getBudgetConfig(): TokenBudgetConfig {
+    return this.budgetConfig;
+  }
+
+  /** Workspace/global rules & skills and the MCP catalog added to every pre-flight brief. */
+  setCustomizations(customizations: CustomizationsLoader, mcpRegistry?: McpRegistry): void {
+    this.customizations = customizations;
+    this.mcpRegistry = mcpRegistry;
+  }
+
+  /** Source of the permission policy enforced on every CLI run (read fresh per task). */
+  setPermissionPolicyProvider(provider: () => PermissionPolicyConfig): void {
+    this.permissionPolicyProvider = provider;
+  }
+
   async previewTask(request: ExecuteTaskRequest): Promise<{
     brief: PreFlightBrief;
     budgetStatus: BudgetStatus;
@@ -106,6 +163,8 @@ export class ZerogravityOrchestrator {
       repoMapMaxTokens: request.repoMapMaxTokens,
       attachedFiles: request.attachedFiles,
       searchHints: request.searchHints,
+      customizations: this.customizations,
+      mcpRegistry: this.mcpRegistry,
     });
     const budgetStatus = this.ledger.checkBudget(request.sessionId, this.budgetConfig);
     return { brief, budgetStatus };
@@ -138,6 +197,8 @@ export class ZerogravityOrchestrator {
       attachedFiles: request.attachedFiles,
       searchHints: request.searchHints,
       dedupCache: this.dedupCache,
+      customizations: this.customizations,
+      mcpRegistry: this.mcpRegistry,
     });
 
     if (brief.estimatedTokens > this.budgetConfig.maxTokensPerTask) {
@@ -162,15 +223,20 @@ export class ZerogravityOrchestrator {
       });
     }
 
+    const policy = this.permissionPolicyProvider();
+    const mcpRun = this.resolveMcpRun(policy);
     const cliResult = await invokeTieredCli(
       {
         prompt: brief.prompt,
         cwd: request.cwd,
         tier: request.tier,
         sessionId: request.cliSessionId,
-        mcpConfigPath: this.mcpConfigPath,
+        mcpConfigPath: mcpRun?.path ?? this.mcpConfigPath,
+        leanServerName: mcpRun?.leanServerName,
+        mcpAllowedTools: mcpRun?.allowedTools,
         strictLeanTools: this.strictLeanTools,
         mode: request.mode,
+        permissionPolicy: policy,
         timeoutMs: request.timeoutMs,
         routeConfig: this.routeConfig,
         providerOverride: request.providerOverride,

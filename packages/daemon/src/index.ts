@@ -25,12 +25,14 @@ export type {
 } from './permissions.js';
 export { CheckpointManager } from './checkpoints.js';
 export type { CheckpointRecord, FileDiffSummary } from './checkpoints.js';
-export { ZerogravityDaemonServer } from './server.js';
+export { DAEMON_READY_PREFIX, DAEMON_TOKEN_ENV, ZerogravityDaemonServer } from './server.js';
 export type { DaemonServerOptions, WorkspaceFileInfo } from './server.js';
 export { CustomizationsLoader } from './customizations.js';
 export type { RuleEntry, SkillCatalogEntry } from './customizations.js';
-export { LazyMcpRegistry } from './mcp-registry.js';
-export type { McpServerEntry } from './mcp-registry.js';
+export { McpRegistry, McpConfigError, LEAN_SERVER_NAME, validateServerDefinition, expandEnvVars } from './mcp-registry.js';
+export type { McpServerEntry, McpServerDefinition, McpScope, McpTransport, McpRunConfig } from './mcp-registry.js';
+export { testMcpServer } from './mcp-test.js';
+export type { McpTestResult } from './mcp-test.js';
 export { SubagentManager } from './subagents.js';
 export type {
   SpawnSubagentOptions,
