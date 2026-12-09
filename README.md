@@ -15,7 +15,7 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/TypeScript-5.8-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.8" />
     <img src="https://img.shields.io/badge/Node.js-22%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node 22+" />
-    <a href="BENCHMARKS.md"><img src="https://img.shields.io/badge/session%20tokens--85.9%25-2ee59d?style=flat-square" alt="85.9% Token Reduction" /></a>
+    <a href="BENCHMARKS.md"><img src="https://img.shields.io/badge/session%20tokens--87.1%25-2ee59d?style=flat-square" alt="87.1% Estimated Token Reduction" /></a>
   </p>
 </div>
 
@@ -33,18 +33,18 @@ Most AI IDEs burn through rate limits and context windows by dumping full files,
 
 ---
 
-## Measured Benchmarks
+## Benchmarks
 
-Measured directly on this repository via `npm run benchmark` ([full methodology & charts →](BENCHMARKS.md)):
+Run on this repository via `npm run benchmark` ([full methodology & charts →](BENCHMARKS.md)). Token counts are **local estimates** (ASCII chars ÷ 3.7, +1 per non-ASCII char), not billed tokens; exact usage reported by the CLIs is recorded in the ledger.
 
 | Scenario | Naive Tokens | ZeroGravity Tokens | Token Savings | Local Latency |
 |---|---:|---:|---:|---:|
-| **Workspace Discovery** (43 source files) | 62,483 | 800 | **-98.7%** | 61.7 ms |
-| **Large File Inspection** (`server.ts` outline + 50-line slice) | 4,425 | 820 | **-81.5%** | 2.6 ms |
-| **Unchanged File Re-Read** (SHA-256 dedup pointer) | 573 | 37 | **-93.5%** | 0.32 ms |
-| **Codebase Search** (count-first vs. full line dump) | 3,779 | 384 | **-89.8%** | 69.1 ms |
-| **Noisy Test Output Condensing** (400 ANSI lines → tail-30) | 9,920 | 573 | **-94.2%** | 3.15 ms |
-| **Composite 5-Turn Bugfix Session** | 27,740 | 3,902 | **-85.9%** | 136.8 ms |
+| **Workspace Discovery** (47 source files) | 76,351 | 799 | **-99.0%** | 330 ms cold · ~50 ms cached |
+| **Large File Inspection** (`server.ts` outline + 50-line slice) | 5,981 | 970 | **-83.8%** | 3.8 ms |
+| **Unchanged File Re-Read** (SHA-256 dedup pointer) | 526 | 37 | **-93.0%** | 0.9 ms |
+| **Codebase Search** (count-first vs. full line dump) | 4,530 | 413 | **-90.9%** | 79.5 ms |
+| **Noisy Test Output Condensing** (400 ANSI lines → tail-30) | 10,198 | 580 | **-94.3%** | 4.3 ms |
+| **Composite 5-Turn Bugfix Session** | 32,298 | 4,168 | **-87.1%** | 419 ms (incl. cold repo map) |
 
 ---
 
@@ -64,7 +64,7 @@ flowchart LR
 
 ## Key Features
 
-- **Zero-Token Pre-Processing (`@zerogravity/lean-mcp`):** Local AST symbol outlining, compact repo maps, count-first `@vscode/ripgrep` search, SHA-256 slice deduplication, indentation-tolerant fuzzy patching, and ANSI-stripped tail-30 log condensing with automatic spill-to-file.
+- **Zero-Token Pre-Processing (`@zerogravity/lean-mcp`):** Local tree-sitter symbol outlining (TS/JS, Python, Go, Rust, Java, C#; regex fallback elsewhere), compact repo maps, count-first `@vscode/ripgrep` search, SHA-256 slice deduplication, indentation-tolerant fuzzy patching, and ANSI-stripped tail-30 log condensing with automatic spill-to-file.
 - **CLI-Only Tiered Routing (`@zerogravity/cli-adapters`):** Switch seamlessly between **Antigravity (`agy`)** and **Claude Code (`claude`)** with live `agy models` discovery, native `/` slash commands, and a dedicated Tier-1 **Context AI** model.
 - **Daemon & Guardrails (`@zerogravity/daemon`):** Built-in `node:sqlite` token/cache/savings ledger, persistent session history (`--resume`), hard per-task/session/daily budgets, non-polluting git checkpoints, permission policies, conditional `.agents/` rules/skills loader, lazy MCP registry, and isolated git worktree subagents.
 - **Native VSCodium Integration (`packages/vscode-extension` + `vscodium/`):** Native Activity Bar sidebar with docked History & Context AI panels, Antigravity-style model selector with effort submenus, Status Bar token ticker, `Ctrl+I` lean inline commands, CodeLenses, and Diagnostic Quick Fixes.
@@ -76,7 +76,7 @@ flowchart LR
 
 | Package | Description |
 |---|---|
-| [`packages/lean-mcp`](packages/lean-mcp) | Zero-token MCP server: repo maps, AST outlines, dedup cache, count-first search, fuzzy patcher, log condenser |
+| [`packages/lean-mcp`](packages/lean-mcp) | Zero-token MCP server: repo maps, tree-sitter outlines, dedup cache, count-first search, fuzzy patcher, log condenser |
 | [`packages/cli-adapters`](packages/cli-adapters) | Streaming adapters and tiered router for `agy` and `claude` CLIs |
 | [`packages/daemon`](packages/daemon) | Local HTTP/SSE orchestrator, SQLite token ledger, git checkpoints, permissions, worktree subagents |
 | [`packages/vscode-extension`](packages/vscode-extension) | Native VSCodium/VS Code sidebar, model picker, status bar ticker, `Ctrl+I` inline commands, CodeLenses |

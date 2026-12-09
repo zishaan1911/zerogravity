@@ -17,10 +17,15 @@ import {
   DedupContextCache,
   condenseLogOutput,
   generateRepoMap,
+  initTreeSitterOutline,
+  isTreeSitterReady,
   leanRead,
   leanSearch,
 } from '../packages/lean-mcp/dist/index.js';
-import { estimateTokens } from '../packages/shared/dist/index.js';
+import { ESTIMATOR_DESCRIPTION, estimateTokens } from '../packages/shared/dist/index.js';
+
+// Same outline engine the daemon and MCP server use at runtime.
+await initTreeSitterOutline();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -236,7 +241,10 @@ async function runBenchmarks() {
     return;
   }
 
-  console.log('\nZerogravity Token & Latency Benchmark (Measured on zerogravity repo)\n');
+  console.log('\nZerogravity Token & Latency Benchmark (zerogravity repo)\n');
+  console.log(
+    `Token counts are ${ESTIMATOR_DESCRIPTION}; outlines: ${isTreeSitterReady('x.ts') ? 'tree-sitter' : 'regex fallback'}.\n`
+  );
   console.log(
     '| Scenario | Naive Tokens | Zerogravity Tokens | Token Savings | Local Latency |'
   );
