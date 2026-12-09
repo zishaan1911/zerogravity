@@ -55,9 +55,21 @@ export interface CliRunResult {
   stderr: string;
 }
 
+export interface QuotaLimit {
+  /** e.g. "Gemini Models", "Claude and GPT models". */
+  group: string;
+  /** e.g. "Weekly Limit Remaining", "Five Hour Limit Remaining". */
+  window: string;
+  remainingPercent: number;
+  /** ISO time the limit resets; omitted when the CLI reports none. */
+  resetsAt?: string;
+}
+
 export interface QuotaProbeResult {
   provider: ProviderKind;
   ok: boolean;
   rawOutput: string;
   checkedAt: string;
+  /** Parsed rows of `agy usage`; empty when the output wasn't recognised. */
+  limits: QuotaLimit[];
 }

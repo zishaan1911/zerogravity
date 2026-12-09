@@ -150,3 +150,28 @@ describe('claude.cmd argument quoting', () => {
     expect(() => quoteArgsForCmd(['a\r\ncalc'])).toThrow(/unsafe/);
   });
 });
+
+describe('agy usage parsing', () => {
+  it('reads limits, percentages and reset times', async () => {
+    const { parseAgyUsage } = await import('../src/index.js');
+    const out = [
+      'Gemini Models\tWeekly Limit Remaining\t18%\t2026-12-13T06:39:31Z',
+      'Claude and GPT models\tFive Hour Limit Remaining\t100%\t1970-01-01T00:00:00Z',
+      'some banner line',
+      '',
+    ].join('\r\n');
+    expect(parseAgyUsage(out)).toEqual([
+      { group: 'Gemini Models', window: 'Weekly Limit Remaining', remainingPercent: 18, resetsAt: '2026-12-13T06:39:31.000Z' },
+      { group: 'Claude and GPT models', window: 'Five Hour Limit Remaining', remainingPercent: 100, resetsAt: undefined },
+    ]);
+  });
+});
+
+describe('agy usage errors', () => {
+  it('explains crashes and a missing binary', async () => {
+    const { describeAgyUsageError } = await import('../src/index.js');
+    expect(describeAgyUsageError({ code: 3221225477 })).toMatch(/crashed/);
+    expect(describeAgyUsageError({ code: 'ENOENT' })).toMatch(/not found/);
+    expect(describeAgyUsageError({ code: 1, stderr: 'not signed in\n' })).toBe('not signed in');
+  });
+});

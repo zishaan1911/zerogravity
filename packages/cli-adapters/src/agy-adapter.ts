@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import { estimateTokens } from '@zerogravity/shared';
 import { resolveAgyMode } from './permission-args.js';
 import { detectRateLimitInStderr, parseStreamJsonLine } from './stream-parser.js';
-import type { CliRunOptions, CliRunResult, CliStreamEvent, QuotaProbeResult } from './types.js';
+import type { CliRunOptions, CliRunResult, CliStreamEvent, QuotaLimit, QuotaProbeResult } from './types.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -218,29 +218,76 @@ export async function probeAgyModels(binaryOverride?: string): Promise<ModelCata
 }
 
 /**
- * Probes live account quota via `agy usage` for the Transparency Dashboard.
+ * Parses `agy usage`, which prints one tab-separated row per limit:
+ *   <model group> \t <window> \t <NN%> \t <reset time, or 1970-01-01... when none>
+ */
+export function parseAgyUsage(text: string): QuotaLimit[] {
+  const limits: QuotaLimit[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const cols = line.split('\t').map((c) => c.trim());
+    if (cols.length < 3) continue;
+    const pct = /^(\d+(?:\.\d+)?)%$/.exec(cols[2]);
+    if (!cols[0] || !cols[1] || !pct) continue;
+    const reset = cols[3] ? Date.parse(cols[3]) : NaN;
+    limits.push({
+      group: cols[0],
+      window: cols[1],
+      remainingPercent: Math.max(0, Math.min(100, Number(pct[1]))),
+      // The epoch means "nothing used, no reset pending".
+      resetsAt: Number.isFinite(reset) && reset > 0 ? new Date(reset).toISOString() : undefined,
+    });
+  }
+  return limits;
+}
+
+/**
+ * Probes live account quota via `agy usage` for the usage panel.
  */
 export async function probeAgyUsage(binaryOverride?: string): Promise<QuotaProbeResult> {
   const binary = binaryOverride ?? 'agy';
   const checkedAt = new Date().toISOString();
-  try {
-    const { stdout, stderr } = await execFileAsync(binary, ['usage'], {
-      timeout: 15_000,
-      windowsHide: true,
-    });
-    return {
-      provider: 'agy-cli',
-      ok: true,
-      rawOutput: [stdout, stderr].filter(Boolean).join('\n').trim(),
-      checkedAt,
-    };
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return {
-      provider: 'agy-cli',
-      ok: false,
-      rawOutput: msg,
-      checkedAt,
-    };
+  let lastError: unknown;
+  // `agy usage` sometimes crashes outright (Windows access violation); one retry often gets through.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { stdout, stderr } = await execFileAsync(binary, ['usage'], {
+        timeout: 15_000,
+        windowsHide: true,
+      });
+      return {
+        provider: 'agy-cli',
+        ok: true,
+        rawOutput: [stdout, stderr].filter(Boolean).join('\n').trim(),
+        checkedAt,
+        limits: parseAgyUsage(stdout),
+      };
+    } catch (err: unknown) {
+      lastError = err;
+      if (!isNativeCrash(err)) break;
+    }
   }
+  return {
+    provider: 'agy-cli',
+    ok: false,
+    rawOutput: describeAgyUsageError(lastError),
+    checkedAt,
+    limits: [],
+  };
+}
+
+/** Exit codes of a process killed by a crash rather than one that reported an error. */
+function isNativeCrash(err: unknown): boolean {
+  const e = err as { code?: unknown; signal?: unknown } | undefined;
+  return e?.code === 3221225477 || e?.code === -1073741819 || e?.signal === 'SIGSEGV';
+}
+
+export function describeAgyUsageError(err: unknown): string {
+  const e = err as { code?: unknown; killed?: boolean; stderr?: string } | undefined;
+  if (e?.code === 'ENOENT') return 'The agy CLI was not found on PATH.';
+  if (isNativeCrash(err)) {
+    return 'The agy CLI crashed while reading usage (exit code 0xC0000005). This is a fault in agy itself; run "agy usage" in a terminal to check, or try again later.';
+  }
+  if (e?.killed) return 'agy usage did not answer within 15 seconds.';
+  const detail = (e?.stderr ?? '').trim() || (err instanceof Error ? err.message : String(err));
+  return detail || 'agy usage failed.';
 }
