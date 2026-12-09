@@ -1,35 +1,72 @@
 import path from 'node:path';
+import {
+  DEFAULT_PERMISSION_POLICY,
+  type AccessPolicy,
+  type PermissionPolicyConfig,
+  type ToolExecutionPolicy,
+} from '@zerogravity/shared';
 
-export type ToolExecutionPolicy =
-  | 'always-proceed'
-  | 'request-review'
-  | 'strict'
-  | 'proceed-in-sandbox';
-
-export type AccessPolicy = 'allow' | 'ask' | 'deny';
-
-export interface PermissionPolicyConfig {
-  toolExecutionPolicy: ToolExecutionPolicy;
-  nonWorkspaceFileAccess: AccessPolicy;
-  internetAccess: AccessPolicy;
-  commandAllowlist: string[];
-  commandDenylist: string[];
-  browserDomainAllowlist: string[];
-}
+export { DEFAULT_PERMISSION_POLICY };
+export type { AccessPolicy, PermissionPolicyConfig, ToolExecutionPolicy };
 
 export interface PermissionDecision {
   action: 'allow' | 'ask' | 'deny';
   reason: string;
 }
 
-export const DEFAULT_PERMISSION_POLICY: PermissionPolicyConfig = {
-  toolExecutionPolicy: 'request-review',
-  nonWorkspaceFileAccess: 'ask',
-  internetAccess: 'ask',
-  commandAllowlist: ['npm test', 'npm run typecheck', 'git status', 'git diff'],
-  commandDenylist: ['rm -rf /', 'format ', 'del /s /q C:\\'],
-  browserDomainAllowlist: ['localhost', '127.0.0.1'],
-};
+const TOOL_POLICIES: ToolExecutionPolicy[] = ['always-proceed', 'request-review', 'strict', 'proceed-in-sandbox'];
+const ACCESS_POLICIES: AccessPolicy[] = ['allow', 'ask', 'deny'];
+/** Characters that cannot appear in a CLI permission rule (they would break the rule or cmd.exe quoting). */
+const UNSAFE_RULE_CHARS = /[()"%\r\n\0,]/;
+
+/**
+ * Validates an untrusted policy patch (e.g. from POST /api/config).
+ * Throws with a readable message on the first invalid field.
+ */
+export function validatePolicyPatch(patch: unknown): Partial<PermissionPolicyConfig> {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+    throw new Error('permissions must be an object.');
+  }
+  const p = patch as Record<string, unknown>;
+  const out: Partial<PermissionPolicyConfig> = {};
+  const known = new Set([
+    'toolExecutionPolicy', 'nonWorkspaceFileAccess', 'internetAccess',
+    'commandAllowlist', 'commandDenylist', 'browserDomainAllowlist',
+  ]);
+  for (const key of Object.keys(p)) {
+    if (!known.has(key)) throw new Error(`Unknown permission field "${key}".`);
+  }
+  if (p.toolExecutionPolicy !== undefined) {
+    if (!TOOL_POLICIES.includes(p.toolExecutionPolicy as ToolExecutionPolicy)) {
+      throw new Error(`toolExecutionPolicy must be one of ${TOOL_POLICIES.join(', ')}.`);
+    }
+    out.toolExecutionPolicy = p.toolExecutionPolicy as ToolExecutionPolicy;
+  }
+  for (const key of ['nonWorkspaceFileAccess', 'internetAccess'] as const) {
+    if (p[key] !== undefined) {
+      if (!ACCESS_POLICIES.includes(p[key] as AccessPolicy)) {
+        throw new Error(`${key} must be one of ${ACCESS_POLICIES.join(', ')}.`);
+      }
+      out[key] = p[key] as AccessPolicy;
+    }
+  }
+  for (const key of ['commandAllowlist', 'commandDenylist', 'browserDomainAllowlist'] as const) {
+    if (p[key] === undefined) continue;
+    const list = p[key];
+    if (!Array.isArray(list) || list.some((v) => typeof v !== 'string')) {
+      throw new Error(`${key} must be an array of strings.`);
+    }
+    const bad = (list as string[]).find((v) => UNSAFE_RULE_CHARS.test(v));
+    if (bad !== undefined) {
+      throw new Error(`${key} entry ${JSON.stringify(bad)} contains a forbidden character ( ( ) " % , or newline ).`);
+    }
+    if (key === 'browserDomainAllowlist' && (list as string[]).some((d) => !/^[A-Za-z0-9.-]+$/.test(d))) {
+      throw new Error('browserDomainAllowlist entries must be bare host names.');
+    }
+    out[key] = (list as string[]).map((v) => v.trim()).filter(Boolean);
+  }
+  return out;
+}
 
 export class PermissionEngine {
   private globalPolicy: PermissionPolicyConfig;

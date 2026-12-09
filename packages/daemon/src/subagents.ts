@@ -5,6 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import type { ModelTier, ProviderKind, ProviderRouteConfig } from '@zerogravity/shared';
 import { invokeTieredCli, type CliEffort } from '@zerogravity/cli-adapters';
+import { DEFAULT_PERMISSION_POLICY, type PermissionPolicyConfig } from '@zerogravity/shared';
 
 const execFileAsync = promisify(execFile);
 
@@ -58,7 +59,10 @@ export class SubagentManager {
   private readonly workspaceRoot: string;
   private readonly records = new Map<string, SubagentRecord>();
 
-  constructor(workspaceRoot: string) {
+  constructor(
+    workspaceRoot: string,
+    private readonly permissionPolicyProvider: () => PermissionPolicyConfig = () => DEFAULT_PERMISSION_POLICY
+  ) {
     this.workspaceRoot = path.resolve(workspaceRoot);
   }
 
@@ -143,6 +147,7 @@ export class SubagentManager {
         modelOverride: options.modelOverride,
         effortOverride: options.effortOverride,
         binaryOverride: options.binaryOverride,
+        permissionPolicy: this.permissionPolicyProvider(),
         timeoutMs: options.timeoutMs,
       });
 

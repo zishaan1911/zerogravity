@@ -80,17 +80,18 @@ describe('@zerogravity/daemon Phase 3: Permissions, Checkpoints & Server', () =>
     });
 
     const { url } = await daemon.listen(0, '127.0.0.1');
+    const auth = { Authorization: `Bearer ${daemon.authToken}` };
     try {
-      const health = await (await fetch(`${url}/health`)).json();
+      const health = await (await fetch(`${url}/health`, { headers: auth })).json();
       expect(health.ok).toBe(true);
 
-      const wsFiles = await (await fetch(`${url}/api/workspace-files`)).json();
+      const wsFiles = await (await fetch(`${url}/api/workspace-files`, { headers: auth })).json();
       expect(wsFiles.files.some((f: { path: string }) => f.path === 'hello.ts')).toBe(true);
 
       const preview = await (
         await fetch(`${url}/api/preview`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { ...auth, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             sessionId: 'test-sess',
             userTask: 'Explain hi()',
@@ -117,9 +118,9 @@ describe('@zerogravity/daemon Phase 3: Permissions, Checkpoints & Server', () =>
         outputTokens: 0,
         tokensSaved: 0,
       });
-      const sessList = await (await fetch(`${url}/api/sessions`)).json();
+      const sessList = await (await fetch(`${url}/api/sessions`, { headers: auth })).json();
       expect(sessList.sessions.some((s: { id: string }) => s.id === 'hist-1')).toBe(true);
-      const sessDetail = await (await fetch(`${url}/api/sessions/hist-1`)).json();
+      const sessDetail = await (await fetch(`${url}/api/sessions/hist-1`, { headers: auth })).json();
       expect(sessDetail.messages).toHaveLength(1);
     } finally {
       await daemon.close();
