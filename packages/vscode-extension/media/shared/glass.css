@@ -1,0 +1,136 @@
+/*
+ * Zerogravity glass design tokens, shared by every webview.
+ * Everything derives from the active VS Code theme, so light, dark and custom
+ * themes all get matching glass. High-contrast themes and "reduce transparency"
+ * fall back to solid surfaces.
+ */
+:root {
+  --zg-fg: var(--vscode-foreground, #e5e5e5);
+  --zg-base: var(--vscode-editor-background, #1e1e1e);
+  --zg-accent: var(--vscode-button-background, #1a8cff);
+  --zg-accent-fg: var(--vscode-button-foreground, #ffffff);
+  /* A second hue for gradients: the accent pulled toward violet. */
+  --zg-accent-2: color-mix(in oklab, var(--zg-accent) 62%, #8b5cf6);
+  --zg-mint: #10b981;
+
+  /* Glass layers: translucent tints of the editor background. */
+  --zg-glass: color-mix(in srgb, var(--zg-base) 58%, transparent);
+  --zg-glass-strong: color-mix(in srgb, var(--zg-base) 76%, transparent);
+  /* Floating menus sit over text, so they stay nearly opaque to keep it readable. */
+  --zg-glass-menu: color-mix(in srgb, color-mix(in srgb, var(--zg-base) 94%, var(--zg-fg) 6%) 90%, transparent);
+  --zg-glass-raised: color-mix(in srgb, color-mix(in srgb, var(--zg-base) 88%, var(--zg-fg) 12%) 70%, transparent);
+  --zg-glass-hover: color-mix(in srgb, var(--zg-fg) 7%, transparent);
+  --zg-glass-active: color-mix(in srgb, var(--zg-accent) 16%, transparent);
+  --zg-blur: blur(22px) saturate(170%);
+  --zg-blur-soft: blur(12px) saturate(150%);
+
+  /* Edges: a hairline plus a lit top edge, the "glass rim". */
+  --zg-rim: color-mix(in srgb, var(--zg-fg) 13%, transparent);
+  --zg-rim-strong: color-mix(in srgb, var(--zg-fg) 20%, transparent);
+  --zg-sheen: inset 0 1px 0 color-mix(in srgb, #ffffff 9%, transparent);
+
+  /* Depth */
+  --zg-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.10), 0 2px 8px -2px rgba(0, 0, 0, 0.14);
+  --zg-shadow-md: 0 2px 6px rgba(0, 0, 0, 0.10), 0 14px 34px -10px rgba(0, 0, 0, 0.38);
+  --zg-shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.14), 0 28px 60px -16px rgba(0, 0, 0, 0.52);
+  --zg-glow: 0 0 0 3px color-mix(in srgb, var(--zg-accent) 22%, transparent);
+
+  /* Radii (bumped below when real squircles are available) */
+  --zg-r-xs: 6px;
+  --zg-r-sm: 9px;
+  --zg-r-md: 13px;
+  --zg-r-lg: 18px;
+  --zg-r-xl: 24px;
+
+  --zg-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* True squircles (continuous corners). A squircle reads tighter than a circular
+   arc of the same radius, so radii grow to keep the same visual softness. */
+@supports (corner-shape: squircle) {
+  :root {
+    --zg-r-xs: 9px;
+    --zg-r-sm: 13px;
+    --zg-r-md: 18px;
+    --zg-r-lg: 26px;
+    --zg-r-xl: 34px;
+  }
+  *, *::before, *::after { corner-shape: squircle; }
+}
+
+/* Ambient light behind the glass, so blur has something to catch. */
+body { position: relative; isolation: isolate; }
+body::before {
+  content: '';
+  position: fixed;
+  inset: -20%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 32% at 12% 8%, color-mix(in srgb, var(--zg-accent) 16%, transparent), transparent 70%),
+    radial-gradient(34% 30% at 92% 18%, color-mix(in srgb, var(--zg-accent-2) 13%, transparent), transparent 72%),
+    radial-gradient(40% 36% at 70% 100%, color-mix(in srgb, var(--zg-mint) 9%, transparent), transparent 70%);
+  filter: blur(10px);
+}
+
+/* Reusable glass surfaces */
+.zg-glass {
+  background: var(--zg-glass);
+  -webkit-backdrop-filter: var(--zg-blur);
+  backdrop-filter: var(--zg-blur);
+  border: 1px solid var(--zg-rim);
+  box-shadow: var(--zg-sheen), var(--zg-shadow-md);
+}
+
+@keyframes zg-pop {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes zg-rise {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Thin, rounded scrollbars */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--zg-fg) 14%, transparent);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 10px;
+}
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--zg-fg) 24%, transparent); }
+
+/* Solid fallbacks */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --zg-glass: var(--zg-base);
+    --zg-glass-strong: var(--zg-base);
+    --zg-glass-menu: var(--zg-base);
+    --zg-glass-raised: color-mix(in srgb, var(--zg-base) 90%, var(--zg-fg) 10%);
+    --zg-blur: none;
+    --zg-blur-soft: none;
+  }
+  body::before { display: none; }
+}
+body.vscode-high-contrast,
+body.vscode-high-contrast-light {
+  --zg-glass: var(--zg-base);
+  --zg-glass-strong: var(--zg-base);
+  --zg-glass-raised: var(--zg-base);
+  --zg-glass-menu: var(--zg-base);
+  --zg-blur: none;
+  --zg-blur-soft: none;
+  --zg-rim: var(--vscode-contrastBorder, currentColor);
+  --zg-rim-strong: var(--vscode-contrastBorder, currentColor);
+  --zg-sheen: 0 0 0 transparent;
+  --zg-shadow-sm: none;
+  --zg-shadow-md: none;
+  --zg-shadow-lg: none;
+}
+body.vscode-high-contrast::before,
+body.vscode-high-contrast-light::before { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
