@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="{{csp}}" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="stylesheet" href="{{shared:markdown.css}}" />
+<link rel="stylesheet" href="{{cssUri}}" />
+</head>
+<body>
+<div class="app">
+  <!-- Minimal Top Bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="icon-btn" id="btn-left-sidebar" title="Toggle Session History Sidebar">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-search-hist" title="Search Sessions">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </button>
+      <span class="conv-title" id="conv-title">New Conversation</span>
+    </div>
+    <div class="topbar-right">
+      <button class="icon-btn" id="btn-new" title="New Conversation">
+        <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-right-sidebar" title="Toggle Context AI & Pre-Flight Inspector Sidebar">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-settings" title="Zerogravity Settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Docked 3-Column Workspace -->
+  <div class="workspace">
+    <!-- DOCKED LEFT SIDEBAR: Session History -->
+    <aside class="dock-left" id="dock-left">
+      <div class="rail-header">
+        <span>Sessions</span>
+        <span id="ledger-mini" style="color:var(--mint);">0 saved</span>
+      </div>
+      <input class="rail-input" id="hist-filter" type="text" placeholder="Search conversations..." />
+      <div id="session-list" style="display:flex;flex-direction:column;gap:3px;"></div>
+    </aside>
+
+    <!-- CENTER COLUMN: Chat + Composer -->
+    <section class="center-col">
+      <main class="stream" id="stream">
+        <div class="empty-canvas" id="empty-state">
+          <svg width="42" height="42" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+            <defs><linearGradient id="zgOrb" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#059669"/><stop offset="0.5" stop-color="#10B981"/><stop offset="1" stop-color="#BEF264"/></linearGradient></defs>
+            <g transform="rotate(-18 256 256)">
+              <path fill-rule="evenodd" fill="url(#zgOrb)" d="M 256 92 C 352 90 410 170 408 262 C 406 356 344 424 252 422 C 160 420 104 350 106 258 C 108 166 166 94 256 92 Z M 286 150 C 334 150 362 196 360 244 C 358 294 326 330 282 328 C 238 326 212 288 214 240 C 216 192 242 150 286 150 Z"/>
+              <circle cx="400" cy="400" r="24" fill="url(#zgOrb)"/>
+              <circle cx="372" cy="440" r="10" fill="#BEF264"/>
+            </g>
+          </svg>
+          <h3>Zerogravity</h3>
+          <p>Type <code>/</code> for native Claude &amp; Antigravity slash commands, pick your exact model below, or open the sidebars to manage history &amp; Context AI.</p>
+        </div>
+      </main>
+
+      <!-- Inline Files Changed Bar -->
+      <div class="files-card" id="files-card">
+        <div class="files-card-left">
+          <span id="fc-count">0 files changed</span>
+          <span class="diff-add" id="fc-add">+0</span>
+          <span class="diff-del" id="fc-del">-0</span>
+          <span>›</span>
+        </div>
+        <button class="review-btn" id="btn-review">Review</button>
+      </div>
+
+      <!-- Composer Area -->
+      <div class="composer-wrap">
+        <!-- Native / Slash Command Menu -->
+        <div class="menu-panel" id="menu-slash">
+          <div class="rail-header">
+            <span id="slash-header">Native Slash Commands</span>
+            <span style="font-weight:400;">Enter to select</span>
+          </div>
+          <div id="slash-list"></div>
+        </div>
+
+        <!-- Antigravity-Style Model Selector Menu -->
+        <div class="model-menu" id="menu-model">
+          <div class="mm-header">
+            <span>Model</span>
+            <div class="mm-prov-tabs">
+              <button class="mm-prov-tab active" id="tab-agy">Antigravity</button>
+              <button class="mm-prov-tab" id="tab-claude">Claude Code</button>
+            </div>
+          </div>
+          <div class="mm-list" id="mm-list"></div>
+          <div class="mm-flyout" id="mm-flyout"></div>
+          <div class="mm-footer-row" id="mm-view-usage">
+            <span style="display:inline-flex;align-items:center;gap:8px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+              View Usage
+            </span>
+            <span>›</span>
+          </div>
+          <div class="mm-footer-info">
+            <div>
+              <div class="mm-footer-title">Context AI (Tier-1)</div>
+              <div class="mm-footer-sub" id="mm-ctx-label">Gemini 4 Hydrogen (Low)</div>
+            </div>
+            <button class="mm-footer-btn" id="mm-open-ctx">Configure</button>
+          </div>
+        </div>
+
+        <!-- + Attach File Menu -->
+        <div class="menu-panel" id="menu-attach">
+          <div class="rail-header"><span>Attach File (Outline-First &gt;150L)</span></div>
+          <div class="field">
+            <select id="sel-file">
+              <option value="">Select a workspace file...</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="composer">
+          <div class="chips" id="chips"></div>
+          <textarea id="prompt" rows="2" placeholder="Ask anything, or type / for native slash commands..."></textarea>
+
+          <div class="composer-bar">
+            <div class="composer-left">
+              <button class="icon-btn" id="btn-plus" title="Attach workspace file">
+                <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+              <button class="icon-btn" id="btn-slash" title="Browse native slash commands">
+                <span style="font-family:var(--vscode-editor-font-family,monospace);font-weight:700;font-size:13px;">/</span>
+              </button>
+
+              <button class="model-trigger" id="btn-model-trigger" title="Switch Model">
+                <span id="provider-logo" style="display:inline-flex;align-items:center;"></span>
+                <span class="model-name" id="lbl-model">Gemini 4 Neon</span>
+                <span class="mm-variant" id="lbl-variant">Medium</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+            </div>
+
+            <div class="composer-right">
+              <button class="token-mini" id="btn-preview" title="Run 0-token pre-flight preview">0t</button>
+              <button class="send-circle" id="btn-send" title="Send">
+                <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOCKED RIGHT SIDEBAR: Context AI & Pre-Flight Token Inspector -->
+    <aside class="dock-right" id="dock-right">
+      <div class="rail-header"><span>Context AI (Tier-1)</span></div>
+      <div class="field">
+        <label>Context Provider</label>
+        <select id="ctx-provider">
+          <option value="agy-cli">Antigravity (agy)</option>
+          <option value="claude-cli">Claude Code</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Context Model</label>
+        <select id="ctx-model"></select>
+      </div>
+      <div class="field">
+        <label>Context Effort</label>
+        <select id="ctx-effort">
+          <option value="low" selected>Low (Min Tokens)</option>
+          <option value="medium">Medium</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Execution Mode</label>
+        <select id="ctx-exec-mode">
+          <option value="auto" selected>Auto (Allow Tools &amp; Commands)</option>
+          <option value="accept-edits">Accept Edits Only</option>
+          <option value="plan">Plan (Read-Only)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>0-Token Repo Map</label>
+        <select id="ctx-repomap">
+          <option value="on" selected>Enabled</option>
+          <option value="off">Disabled</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="save-btn" id="btn-save-ctx" style="flex:1;" title="Save these choices as your defaults">Save as default</button>
+        <button class="review-btn" id="btn-probe-agy">Quota</button>
+      </div>
+      <button class="link-btn" id="btn-all-settings" type="button">All settings…</button>
+
+      <div class="divider"></div>
+      <div class="rail-header">
+        <span>Pre-Flight Breakdown</span>
+        <button class="token-mini" id="btn-refresh-pf">Refresh</button>
+      </div>
+      <div id="pf-box">
+        <div class="session-sub">Click 0t or Refresh to inspect exact token cost before sending.</div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script nonce="{{nonce}}" src="{{shared:vendor/markdown-it.min.js}}"></script>
+<script nonce="{{nonce}}" src="{{shared:vendor/highlight.min.js}}"></script>
+<script nonce="{{nonce}}" src="{{shared:markdown.js}}"></script>
+<script nonce="{{nonce}}" src="{{jsUri}}"></script>
+</body>
+</html>
