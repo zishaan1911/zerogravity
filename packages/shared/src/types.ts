@@ -78,3 +78,35 @@ export const DEFAULT_BUDGET_CONFIG: TokenBudgetConfig = {
   maxTokensPerDay: 1_000_000,
   warnAtPercent: 80,
 };
+
+/** How tool/command execution requests from the agent CLIs are handled. */
+export type ToolExecutionPolicy =
+  | 'always-proceed'
+  | 'request-review'
+  | 'strict'
+  | 'proceed-in-sandbox';
+
+export type AccessPolicy = 'allow' | 'ask' | 'deny';
+
+/**
+ * Permission policy enforced on the agent CLIs. The CLIs run headless (`-p` / `--print`),
+ * so nobody can answer a prompt: "ask" / "request-review" behave as deny for anything
+ * not explicitly allowlisted.
+ */
+export interface PermissionPolicyConfig {
+  toolExecutionPolicy: ToolExecutionPolicy;
+  nonWorkspaceFileAccess: AccessPolicy;
+  internetAccess: AccessPolicy;
+  commandAllowlist: string[];
+  commandDenylist: string[];
+  browserDomainAllowlist: string[];
+}
+
+export const DEFAULT_PERMISSION_POLICY: PermissionPolicyConfig = {
+  toolExecutionPolicy: 'request-review',
+  nonWorkspaceFileAccess: 'ask',
+  internetAccess: 'ask',
+  commandAllowlist: ['npm test', 'npm run typecheck', 'git status', 'git diff'],
+  commandDenylist: ['rm -rf /', 'format ', 'del /s /q C:\\'],
+  browserDomainAllowlist: ['localhost', '127.0.0.1'],
+};

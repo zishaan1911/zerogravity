@@ -1,11 +1,23 @@
 /**
- * Fast, zero-dependency local token estimator.
- * Uses ~3.7 chars/token for code (conservative upper bound compared to ~4 chars/token prose)
- * so pre-flight budget checks err on the side of caution.
+ * Fast, zero-dependency local token ESTIMATOR (not a real tokenizer).
+ *
+ * - ASCII: ~3.7 chars/token for code (more conservative than ~4 chars/token prose).
+ * - Non-ASCII (CJK, emoji, accented text...): ~1 token per UTF-16 unit. Dividing these
+ *   by 3.7 would undercount them several-fold and let budget guardrails pass prompts
+ *   that are actually far larger.
+ *
+ * No offline tokenizer matches current Claude/Gemini models exactly; exact counts come
+ * from the CLIs' reported usage (see `measurementKind: 'exact'` in the ledger).
  */
+export const ESTIMATOR_DESCRIPTION = 'estimated: ASCII chars / 3.7 + 1 per non-ASCII char';
+
 export function estimateTokens(text: string): number {
   if (!text) return 0;
-  return Math.ceil(text.length / 3.7);
+  let nonAscii = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) > 0x7f) nonAscii++;
+  }
+  return Math.ceil((text.length - nonAscii) / 3.7 + nonAscii);
 }
 
 export function formatTokenDelta(originalText: string, condensedText: string): {
