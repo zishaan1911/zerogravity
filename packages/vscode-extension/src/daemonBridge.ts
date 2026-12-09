@@ -136,9 +136,24 @@ export class DaemonBridge {
     }
   }
 
+  /** Turns a failed response into a readable error; 401 means this window's daemon was replaced or restarted. */
+  private async failure(res: Response, what: string): Promise<Error> {
+    if (res.status === 401) {
+      this.port = 0; // forces ensureStarted() to launch a fresh daemon that knows our token
+      return new Error('The Zerogravity daemon rejected this window\'s token. Run "Developer: Reload Window" to restart it.');
+    }
+    let detail = '';
+    try {
+      detail = ((await res.json()) as { error?: string }).error ?? '';
+    } catch {
+      /* no JSON body */
+    }
+    return new Error(`${what} failed (${res.status})${detail ? ': ' + detail : ''}`);
+  }
+
   async getJson<T>(apiPath: string): Promise<T> {
     const res = await fetch(`${this.baseUrl}${apiPath}`, { headers: this.authHeaders() });
-    if (!res.ok) throw new Error(`Daemon ${apiPath} failed (${res.status})`);
+    if (!res.ok) throw await this.failure(res, `Daemon ${apiPath}`);
     return (await res.json()) as T;
   }
 
@@ -148,13 +163,13 @@ export class DaemonBridge {
       headers: this.authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`Daemon ${apiPath} failed (${res.status})`);
+    if (!res.ok) throw await this.failure(res, `Daemon ${apiPath}`);
     return (await res.json()) as T;
   }
 
   async deleteJson<T>(apiPath: string): Promise<T> {
     const res = await fetch(`${this.baseUrl}${apiPath}`, { method: 'DELETE', headers: this.authHeaders() });
-    if (!res.ok) throw new Error(`Daemon DELETE ${apiPath} failed (${res.status})`);
+    if (!res.ok) throw await this.failure(res, `Daemon DELETE ${apiPath}`);
     return (await res.json()) as T;
   }
 
@@ -168,7 +183,7 @@ export class DaemonBridge {
       body: JSON.stringify(payload),
     });
     if (!res.ok || !res.body) {
-      throw new Error(`Execute failed (${res.status})`);
+      throw await this.failure(res, "Request");
     }
 
     const reader = res.body.getReader();
