@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -11,6 +13,8 @@ import { leanPatch } from './fuzzy-patcher.js';
 import { leanRun } from './log-condenser.js';
 
 export * from './ast-outline.js';
+export { initTreeSitterOutline, isTreeSitterReady, extractTreeSitterOutline } from './ts-outline.js';
+import { initTreeSitterOutline } from './ts-outline.js';
 export * from './repo-map.js';
 export * from './dedup-cache.js';
 export * from './lean-reader.js';
@@ -18,11 +22,52 @@ export * from './count-search.js';
 export * from './fuzzy-patcher.js';
 export * from './log-condenser.js';
 
-export function createLeanMcpServer(defaultCwd: string = process.cwd()): {
+export interface LeanMcpServerOptions {
+  /** Paths given to the tools must stay inside this folder (defaults to defaultCwd). */
+  root?: string;
+  /** Allow paths outside root (the "Files Outside Workspace" policy). */
+  allowOutsideRoot?: boolean;
+}
+
+function isInsideDir(root: string, target: string): boolean {
+  const rel = path.relative(root, target);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/** Env var names the daemon uses to hand the workspace confinement to this server. */
+export const LEAN_ROOT_ENV = 'ZEROGRAVITY_LEAN_ROOT';
+export const LEAN_ALLOW_OUTSIDE_ENV = 'ZEROGRAVITY_LEAN_ALLOW_OUTSIDE';
+
+export function createLeanMcpServer(
+  defaultCwd: string = process.cwd(),
+  options: LeanMcpServerOptions = {}
+): {
   server: McpServer;
   dedupCache: DedupContextCache;
 } {
   const dedupCache = new DedupContextCache();
+  const root = path.resolve(options.root ?? defaultCwd);
+  /** Resolves a tool-supplied path against the root and refuses to leave it. */
+  const confine = (p: string | undefined): string => {
+    const resolved = path.resolve(root, p ?? defaultCwd);
+    if (options.allowOutsideRoot) return resolved;
+    let real = resolved;
+    try {
+      real = fs.realpathSync(resolved);
+    } catch {
+      // Not created yet: the lexical check below still applies.
+    }
+    let realRoot = root;
+    try {
+      realRoot = fs.realpathSync(root);
+    } catch {
+      /* keep lexical root */
+    }
+    if (!isInsideDir(root, resolved) || !isInsideDir(realRoot, real)) {
+      throw new Error(`Path is outside the workspace: ${p}`);
+    }
+    return resolved;
+  };
   const server = new McpServer({
     name: 'zerogravity-lean-mcp',
     version: '0.1.0',
@@ -38,7 +83,7 @@ export function createLeanMcpServer(defaultCwd: string = process.cwd()): {
     },
     async ({ rootDir, maxFiles, maxTokens }) => {
       const res = generateRepoMap({
-        rootDir: rootDir ?? defaultCwd,
+        rootDir: confine(rootDir),
         maxFiles,
         maxTokens,
       });
@@ -63,7 +108,7 @@ export function createLeanMcpServer(defaultCwd: string = process.cwd()): {
     async (args) => {
       const res = await leanSearch({
         ...args,
-        cwd: args.cwd ?? defaultCwd,
+        cwd: confine(args.cwd),
       });
       return {
         content: [{ type: 'text', text: res.text }],
@@ -83,6 +128,7 @@ export function createLeanMcpServer(defaultCwd: string = process.cwd()): {
     async (args) => {
       const res = leanRead({
         ...args,
+        filePath: confine(args.filePath),
         dedupCache,
       });
       return {
@@ -107,6 +153,7 @@ export function createLeanMcpServer(defaultCwd: string = process.cwd()): {
     async (args) => {
       const res = leanPatch({
         ...args,
+        filePath: confine(args.filePath),
         dedupCache,
       });
       return {
@@ -132,7 +179,7 @@ export function createLeanMcpServer(defaultCwd: string = process.cwd()): {
     async (args) => {
       const res = await leanRun({
         ...args,
-        cwd: args.cwd ?? defaultCwd,
+        cwd: confine(args.cwd),
       });
       const text = `[EXIT ${res.exitCode}]\n${res.condensedText}`;
       return {
@@ -146,10 +193,16 @@ export function createLeanMcpServer(defaultCwd: string = process.cwd()): {
 
 // Run as stdio MCP server when executed directly
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { server } = createLeanMcpServer(process.cwd());
-  const transport = new StdioServerTransport();
-  server.connect(transport).catch((err) => {
-    console.error('[zerogravity-lean-mcp] Fatal error:', err);
-    process.exit(1);
+  const root = process.env[LEAN_ROOT_ENV] || process.cwd();
+  const { server } = createLeanMcpServer(root, {
+    root,
+    allowOutsideRoot: process.env[LEAN_ALLOW_OUTSIDE_ENV] === '1',
   });
+  const transport = new StdioServerTransport();
+  initTreeSitterOutline()
+    .then(() => server.connect(transport))
+    .catch((err) => {
+      console.error('[zerogravity-lean-mcp] Fatal error:', err);
+      process.exit(1);
+    });
 }

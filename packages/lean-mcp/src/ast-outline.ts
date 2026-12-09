@@ -1,13 +1,43 @@
 import path from 'node:path';
 import type { SymbolOutlineItem } from '@zerogravity/shared';
+import { extractTreeSitterOutline } from './ts-outline.js';
 
+/**
+ * Regex-fallback block end finder. Braces inside string literals and comments are
+ * ignored (template-literal `${}` nesting is approximated as code).
+ */
 function findBraceBlockEnd(lines: string[], startIdx: number): number {
   let depth = 0;
   let seenOpen = false;
+  let inBlockComment = false;
+  let quote: string | null = null;
   for (let i = startIdx; i < lines.length; i++) {
     const line = lines[i];
+    if (quote !== '`') quote = null; // ' and " strings never span lines
     for (let j = 0; j < line.length; j++) {
       const ch = line[j];
+      if (inBlockComment) {
+        if (ch === '*' && line[j + 1] === '/') {
+          inBlockComment = false;
+          j++;
+        }
+        continue;
+      }
+      if (quote) {
+        if (ch === '\\') j++;
+        else if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === '/' && line[j + 1] === '/') break;
+      if (ch === '/' && line[j + 1] === '*') {
+        inBlockComment = true;
+        j++;
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === '`') {
+        quote = ch;
+        continue;
+      }
       if (ch === '{') {
         depth++;
         seenOpen = true;
@@ -42,9 +72,19 @@ function findPythonBlockEnd(lines: string[], startIdx: number): number {
 
 /**
  * Extracts a compact structural symbol outline (names + line ranges) at 0 LLM tokens.
- * Supports TS/JS, Python, Go, Rust, and generic C-like languages.
+ * Uses tree-sitter for TS/TSX/JS, Python, Go, Rust, Java and C# once loaded,
+ * and a regex heuristic otherwise.
  */
 export function extractOutline(filePath: string, content: string): SymbolOutlineItem[] {
+  // Prefer the syntax-accurate tree-sitter outline once grammars are loaded
+  // (see initTreeSitterOutline); fall back to the regex outliner otherwise.
+  const accurate = extractTreeSitterOutline(filePath, content);
+  if (accurate) return accurate;
+  return extractRegexOutline(filePath, content);
+}
+
+/** Heuristic line-based outline: used before tree-sitter loads and for unsupported languages. */
+export function extractRegexOutline(filePath: string, content: string): SymbolOutlineItem[] {
   const ext = path.extname(filePath).toLowerCase();
   const lines = content.split(/\r?\n/);
   const items: SymbolOutlineItem[] = [];
