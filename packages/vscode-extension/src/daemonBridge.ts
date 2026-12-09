@@ -1,4 +1,5 @@
 import { ChildProcess, spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as vscode from 'vscode';
@@ -38,18 +39,29 @@ export interface LedgerResponse {
   };
 }
 
+/** Must match DAEMON_TOKEN_ENV / DAEMON_READY_PREFIX in @zerogravity/daemon (ESM, so not imported here). */
+const DAEMON_TOKEN_ENV = 'ZEROGRAVITY_DAEMON_TOKEN';
+const DAEMON_READY_PREFIX = 'ZEROGRAVITY_DAEMON_READY ';
+const STARTUP_TIMEOUT_MS = 10_000;
+
 export class DaemonBridge {
   private proc: ChildProcess | undefined;
-  private readonly port: number;
-  readonly baseUrl: string;
+  private port = 0;
+  /** Fresh 256-bit secret per extension activation; only this window's daemon knows it. */
+  private readonly token = crypto.randomBytes(32).toString('hex');
 
-  constructor(port = 47821) {
-    this.port = port;
-    this.baseUrl = `http://127.0.0.1:${port}`;
+  constructor(private readonly log: (line: string) => void = () => undefined) {}
+
+  get baseUrl(): string {
+    return `http://127.0.0.1:${this.port}`;
+  }
+
+  private authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+    return { Authorization: `Bearer ${this.token}`, ...extra };
   }
 
   async ensureStarted(extensionPath: string, workspaceRoot: string): Promise<void> {
-    if (await this.isHealthy()) return;
+    if (this.port && (await this.isHealthy())) return;
 
     // Locate daemon entrypoint (baked-in extension, monorepo sibling, or Documents\zerogravity)
     const candidates = [
@@ -66,22 +78,58 @@ export class DaemonBridge {
       return;
     }
 
-    this.proc = spawn(process.execPath, [entry, String(this.port), workspaceRoot], {
+    // Port 0: the daemon picks a free port and reports it, so several windows never collide.
+    // The token goes through the environment (not argv, which other processes can list).
+    const proc = spawn(process.execPath, [entry, '0', workspaceRoot], {
       cwd: workspaceRoot,
       windowsHide: true,
-      stdio: 'ignore',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', [DAEMON_TOKEN_ENV]: this.token },
+    });
+    this.proc = proc;
+
+    const port = await new Promise<number | undefined>((resolve) => {
+      let buf = '';
+      const timer = setTimeout(() => resolve(undefined), STARTUP_TIMEOUT_MS);
+      proc.stdout?.setEncoding('utf8');
+      proc.stdout?.on('data', (chunk: string) => {
+        buf += chunk;
+        let nl: number;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (line.startsWith(DAEMON_READY_PREFIX)) {
+            clearTimeout(timer);
+            try {
+              resolve((JSON.parse(line.slice(DAEMON_READY_PREFIX.length)) as { port: number }).port);
+            } catch {
+              resolve(undefined);
+            }
+          } else if (line) {
+            this.log(line);
+          }
+        }
+      });
+      proc.stderr?.setEncoding('utf8');
+      proc.stderr?.on('data', (chunk: string) => this.log(chunk.trimEnd()));
+      proc.once('exit', (code) => {
+        clearTimeout(timer);
+        this.log(`[zerogravity-daemon] exited with code ${code}`);
+        resolve(undefined);
+      });
     });
 
-    // Wait briefly for loopback listener
-    for (let i = 0; i < 20; i++) {
-      if (await this.isHealthy()) return;
-      await new Promise((r) => setTimeout(r, 150));
+    if (!port) {
+      vscode.window.showWarningMessage('Zerogravity daemon failed to start. See the "Zerogravity" output channel.');
+      return;
     }
+    this.port = port;
   }
 
   async isHealthy(): Promise<boolean> {
+    if (!this.port) return false;
     try {
-      const res = await fetch(`${this.baseUrl}/health`);
+      const res = await fetch(`${this.baseUrl}/health`, { headers: this.authHeaders() });
       return res.ok;
     } catch {
       return false;
@@ -89,7 +137,7 @@ export class DaemonBridge {
   }
 
   async getJson<T>(apiPath: string): Promise<T> {
-    const res = await fetch(`${this.baseUrl}${apiPath}`);
+    const res = await fetch(`${this.baseUrl}${apiPath}`, { headers: this.authHeaders() });
     if (!res.ok) throw new Error(`Daemon ${apiPath} failed (${res.status})`);
     return (await res.json()) as T;
   }
@@ -97,7 +145,7 @@ export class DaemonBridge {
   async postJson<T>(apiPath: string, body: unknown): Promise<T> {
     const res = await fetch(`${this.baseUrl}${apiPath}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(`Daemon ${apiPath} failed (${res.status})`);
@@ -105,7 +153,7 @@ export class DaemonBridge {
   }
 
   async deleteJson<T>(apiPath: string): Promise<T> {
-    const res = await fetch(`${this.baseUrl}${apiPath}`, { method: 'DELETE' });
+    const res = await fetch(`${this.baseUrl}${apiPath}`, { method: 'DELETE', headers: this.authHeaders() });
     if (!res.ok) throw new Error(`Daemon DELETE ${apiPath} failed (${res.status})`);
     return (await res.json()) as T;
   }
@@ -116,7 +164,7 @@ export class DaemonBridge {
   ): Promise<void> {
     const res = await fetch(`${this.baseUrl}/api/execute`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     if (!res.ok || !res.body) {
