@@ -10,6 +10,7 @@
   "dependencies": {
     "@zerogravity/cli-adapters": "0.1.0",
     "@zerogravity/lean-mcp": "0.1.0",
-    "@zerogravity/shared": "0.1.0"
+    "@zerogravity/shared": "0.1.0",
+    "@modelcontextprotocol/sdk": "^1.12.0"
   }
 }

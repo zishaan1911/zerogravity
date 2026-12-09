@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   CustomizationsLoader,
-  LazyMcpRegistry,
+  McpRegistry,
   SubagentManager,
   buildPreFlightBrief,
 } from '../src/index.js';
@@ -52,14 +52,11 @@ describe('@zerogravity/daemon Phase 5: Customizations, Lazy MCP & Worktree Subag
     expect(res.skippedCount).toBe(1);
     expect(res.tokensSaved).toBeGreaterThan(100);
 
-    const mcp = new LazyMcpRegistry();
-    mcp.register({
-      name: 'postgres-readonly',
-      transport: 'stdio',
+    const mcp = new McpRegistry(tmpDir, { globalRoot: path.join(tmpDir, 'home') });
+    mcp.upsert('global', 'postgres-readonly', {
       command: 'npx',
       args: ['-y', '@modelcontextprotocol/server-postgres'],
       description: 'Read-only SQL queries',
-      enabled: true,
     });
 
     fs.writeFileSync(path.join(tmpDir, 'app.ts'), 'export const x = 1;\n', 'utf8');

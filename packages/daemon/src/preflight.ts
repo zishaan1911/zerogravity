@@ -7,7 +7,7 @@ import {
   leanSearch,
 } from '@zerogravity/lean-mcp';
 import { CustomizationsLoader } from './customizations.js';
-import { LazyMcpRegistry } from './mcp-registry.js';
+import type { McpRegistry } from './mcp-registry.js';
 
 export interface AttachedFileSlice {
   filePath: string;
@@ -24,7 +24,7 @@ export interface PreFlightOptions {
   searchHints?: string[];
   dedupCache?: DedupContextCache;
   customizations?: CustomizationsLoader;
-  mcpRegistry?: LazyMcpRegistry;
+  mcpRegistry?: McpRegistry;
 }
 
 export interface PreFlightSection {
