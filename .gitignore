@@ -9,3 +9,5 @@ vscodium/vscodium/
 *.db
 *.db-wal
 *.db-shm
+packages/vscode-extension/media/shared/vendor/
+packages/vscode-extension/.preview/
