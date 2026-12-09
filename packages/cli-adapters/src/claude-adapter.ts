@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { estimateTokens } from '@zerogravity/shared';
+import { buildClaudePermissionArgs, leanToolRules } from './permission-args.js';
 import { detectRateLimitInStderr, parseStreamJsonLine } from './stream-parser.js';
 import type { CliRunOptions, CliRunResult, CliStreamEvent } from './types.js';
 
@@ -8,6 +9,20 @@ import type { CliRunOptions, CliRunResult, CliStreamEvent } from './types.js';
  * uses Zerogravity's outline-first/dedup/condensed MCP tools instead.
  */
 export const CLAUDE_VERBOSE_BUILTIN_TOOLS = ['Read', 'Grep', 'Bash'];
+
+/**
+ * Quotes args for `cmd.exe` (needed to launch `claude.cmd` with `shell: true`).
+ * Inside double quotes `& | < > ^` are literal; `"`, `%` and newlines cannot be made
+ * safe, so any arg containing them is refused rather than risk command injection.
+ */
+export function quoteArgsForCmd(args: string[]): string[] {
+  return args.map((arg) => {
+    if (/["%\r\n\0]/.test(arg)) {
+      throw new Error(`Refusing unsafe CLI argument for cmd.exe: ${JSON.stringify(arg)}`);
+    }
+    return `"${arg}"`;
+  });
+}
 
 export function buildClaudeArgs(options: CliRunOptions): string[] {
   const isSlashCmd = options.prompt.trimStart().startsWith('/');
@@ -30,11 +45,26 @@ export function buildClaudeArgs(options: CliRunOptions): string[] {
   }
 
   if (options.mcpConfigPath) {
-    args.push('--mcp-config', options.mcpConfigPath, '--strict-mcp-config');
+    // Added on top of the user's own Claude MCP config (no --strict-mcp-config).
+    args.push('--mcp-config', options.mcpConfigPath);
   }
 
-  if (options.strictLeanTools && options.mcpConfigPath) {
-    args.push('--disallowedTools', CLAUDE_VERBOSE_BUILTIN_TOOLS.join(','));
+  const lean = options.mcpConfigPath && options.leanServerName
+    ? leanToolRules(options.leanServerName, options.permissionPolicy, options.mode)
+    : undefined;
+  const perms = buildClaudePermissionArgs(
+    options.permissionPolicy,
+    options.mode,
+    options.strictLeanTools && lean ? lean.replacesBuiltins : [],
+    [...(lean?.allowed ?? []), ...(options.mcpConfigPath ? options.mcpAllowedTools ?? [] : [])]
+  );
+  args.push('--permission-mode', perms.permissionMode);
+  // Variadic flags go last; each list ends at the next flag (the prompt is sent on stdin).
+  if (perms.allowedTools.length > 0) {
+    args.push('--allowedTools', ...perms.allowedTools);
+  }
+  if (perms.disallowedTools.length > 0) {
+    args.push('--disallowedTools', ...perms.disallowedTools);
   }
 
   return args;
@@ -51,7 +81,28 @@ export function runClaudeCli(
   return new Promise((resolve) => {
     const needsShell =
       process.platform === 'win32' && /\.(cmd|bat)$/i.test(binary);
-    const child = spawn(binary, args, {
+    let spawnArgs: string[];
+    try {
+      spawnArgs = needsShell ? quoteArgsForCmd(args) : args;
+    } catch (err) {
+      resolve({
+        provider: 'claude-cli',
+        model: options.model,
+        tier: options.tier,
+        exitCode: 1,
+        sessionId: options.sessionId,
+        text: '',
+        inputTokens: 0,
+        cachedInputTokens: 0,
+        outputTokens: 0,
+        measurementKind: 'estimated',
+        rateLimitNotices: [],
+        durationMs: Date.now() - startedAt,
+        stderr: err instanceof Error ? err.message : String(err),
+      });
+      return;
+    }
+    const child = spawn(needsShell ? `"${binary}"` : binary, spawnArgs, {
       cwd: options.cwd,
       shell: needsShell,
       windowsHide: true,

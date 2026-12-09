@@ -20,15 +20,20 @@ describe('@zerogravity/cli-adapters', () => {
       tier: 'tier2-frontier',
       sessionId: 'sess-abc',
       mcpConfigPath: '/tmp/lean.json',
+      leanServerName: 'zerogravity-lean',
       strictLeanTools: true,
     });
 
     expect(args).toContain('-p');
     expect(args).toContain('stream-json');
     expect(args).toContain('--disable-slash-commands');
-    expect(args).toContain('--strict-mcp-config');
+    // Zerogravity's servers are added on top of the user's own Claude MCP config.
+    expect(args).not.toContain('--strict-mcp-config');
     expect(args).toContain('--disallowedTools');
-    expect(args).toContain('Read,Grep,Bash');
+    const denied = args.slice(args.indexOf('--disallowedTools') + 1);
+    expect(denied).toEqual(expect.arrayContaining(['Read', 'Grep']));
+    // lean_run isn't allowed under the default policy, so Bash stays available.
+    expect(denied).not.toContain('Bash');
     expect(args).toContain('--resume');
     expect(args).toContain('sess-abc');
   });
@@ -129,5 +134,19 @@ describe('@zerogravity/cli-adapters', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('claude.cmd argument quoting', () => {
+  it('quotes plain args and refuses cmd.exe injection vectors', async () => {
+    const { quoteArgsForCmd } = await import('../src/claude-adapter.js');
+    expect(quoteArgsForCmd(['--model', 'sonnet & calc', 'C:\My Path\mcp.json'])).toEqual([
+      '"--model"',
+      '"sonnet & calc"',
+      '"C:\My Path\mcp.json"',
+    ]);
+    expect(() => quoteArgsForCmd(['sonnet" & calc & "'])).toThrow(/unsafe/);
+    expect(() => quoteArgsForCmd(['%COMSPEC%'])).toThrow(/unsafe/);
+    expect(() => quoteArgsForCmd(['a\r\ncalc'])).toThrow(/unsafe/);
   });
 });

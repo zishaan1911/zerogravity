@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { estimateTokens } from '@zerogravity/shared';
+import { resolveAgyMode } from './permission-args.js';
 import { detectRateLimitInStderr, parseStreamJsonLine } from './stream-parser.js';
 import type { CliRunOptions, CliRunResult, CliStreamEvent, QuotaProbeResult } from './types.js';
 
@@ -25,11 +26,12 @@ export function buildAgyArgs(options: CliRunOptions): string[] {
     args.push('--disable-slash-commands');
   }
 
-  if (options.mode === 'auto') {
-    // Headless `--print` mode cannot prompt interactively for command permissions
+  const { mode } = resolveAgyMode(options.permissionPolicy, options.mode);
+  if (mode === 'auto') {
+    // Only reachable when the policy is "always-proceed": headless `--print` cannot prompt.
     args.push('--dangerously-skip-permissions');
-  } else if (options.mode) {
-    args.push('--mode', options.mode);
+  } else if (mode) {
+    args.push('--mode', mode);
   }
 
   if (options.sessionId) {
@@ -49,6 +51,8 @@ export function runAgyCli(
   const startedAt = Date.now();
   const binary = options.binaryOverride ?? 'agy';
   const args = buildAgyArgs(options);
+  const modeNotice = resolveAgyMode(options.permissionPolicy, options.mode).notice;
+  if (modeNotice) onEvent?.({ type: 'notice', message: modeNotice });
 
   return new Promise((resolve) => {
     const child = spawn(binary, args, {

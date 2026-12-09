@@ -1,4 +1,4 @@
-import type { ModelTier, ProviderKind } from '@zerogravity/shared';
+import type { ModelTier, PermissionPolicyConfig, ProviderKind } from '@zerogravity/shared';
 
 export type CliEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
@@ -10,8 +10,14 @@ export interface CliRunOptions {
   tier: ModelTier;
   sessionId?: string;
   mcpConfigPath?: string;
+  /** Name of the bundled lean-tools server inside mcpConfigPath, when it is included. */
+  leanServerName?: string;
+  /** Extra allow rules for MCP tools (e.g. `mcp__github`) from servers the user enabled. */
+  mcpAllowedTools?: string[];
   strictLeanTools?: boolean;
   mode?: 'accept-edits' | 'auto' | 'plan';
+  /** Enforced on the CLI (tool rules for claude, auto-mode gate for agy). Defaults to DEFAULT_PERMISSION_POLICY. */
+  permissionPolicy?: PermissionPolicyConfig;
   timeoutMs?: number;
   binaryOverride?: string;
 }
@@ -30,6 +36,7 @@ export type CliStreamEvent =
       measurementKind: 'exact' | 'estimated';
     }
   | { type: 'rate_limit'; rawMessage: string }
+  | { type: 'notice'; message: string }
   | { type: 'error'; message: string };
 
 export interface CliRunResult {

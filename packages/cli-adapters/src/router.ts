@@ -1,4 +1,4 @@
-import type { ModelTier, ProviderKind, ProviderRouteConfig } from '@zerogravity/shared';
+import type { ModelTier, PermissionPolicyConfig, ProviderKind, ProviderRouteConfig } from '@zerogravity/shared';
 import { DEFAULT_ROUTE_CONFIG } from '@zerogravity/shared';
 import { runAgyCli } from './agy-adapter.js';
 import { runClaudeCli } from './claude-adapter.js';
@@ -10,8 +10,11 @@ export interface TieredInvokeRequest {
   tier: ModelTier;
   sessionId?: string;
   mcpConfigPath?: string;
+  leanServerName?: string;
+  mcpAllowedTools?: string[];
   strictLeanTools?: boolean;
   mode?: 'accept-edits' | 'auto' | 'plan';
+  permissionPolicy?: PermissionPolicyConfig;
   timeoutMs?: number;
   routeConfig?: ProviderRouteConfig;
   providerOverride?: ProviderKind;
@@ -50,8 +53,11 @@ export async function invokeTieredCli(
     tier: request.tier,
     sessionId: request.sessionId,
     mcpConfigPath: request.mcpConfigPath,
+    leanServerName: request.leanServerName,
+    mcpAllowedTools: request.mcpAllowedTools,
     strictLeanTools: request.strictLeanTools,
     mode: request.mode,
+    permissionPolicy: request.permissionPolicy,
     timeoutMs: request.timeoutMs,
     binaryOverride: request.binaryOverride,
   };
